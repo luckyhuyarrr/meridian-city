@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meridian City: First-Person Management Game</title>
+<meta name="claude:search" content="A first-person 3D open-world city game for learning management. Walk or run through a city with traffic, street lamps and a day-to-night cycle, enter eight glowing mission markers and respond to workplace situations using Henry Mintzberg’s ten managerial roles. Has a rotating minimap and objective arrow, like a simplified open-world action game.">
+<style>
+:root{--bg:#070d14;--panel:#111c26;--ink:#eaf1f4;--mute:#8fa5b0;--line:#26394a;--int:#4fd0e0;--inf:#f2b04a;--dec:#b58cf0;--gold:#ffd27a;color-scheme:dark;box-sizing:border-box}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.5 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+h1,h2{font-family:Georgia,"Times New Roman",serif;margin:0 0 8px;line-height:1.15}
+h1{font-size:36px}h2{font-size:21px}p{margin:0 0 10px}.mute{color:var(--mute);font-size:13px}
+#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.full{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,10,16,.55);overflow-y:auto;z-index:4}
+.box{background:rgba(14,24,33,.92);border:1px solid var(--line);border-radius:16px;padding:24px 20px;max-width:520px;width:100%;margin:auto}
+.sub{color:var(--gold);font-family:Georgia,serif;font-style:italic;font-size:17px;margin-bottom:12px}
+.btn{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:10px;padding:13px 22px;background:var(--gold);color:#201505}
+.btn:focus-visible,.opt:focus-visible{outline:3px solid var(--int);outline-offset:2px}
+.hide{display:none!important}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:2}
+#meters{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));right:8px;display:flex;gap:8px;background:rgba(10,18,25,.7);border:1px solid var(--line);border-radius:10px;padding:5px 10px;font-size:12px}
+#meters b{font-family:Georgia,serif;font-size:16px;margin-left:3px}
+#mm{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:8px;width:110px;height:110px;border-radius:50%;border:2px solid var(--gold);background:#0b1418}
+#obj{position:absolute;top:calc(50px + env(safe-area-inset-top,0px));right:8px;background:rgba(10,18,25,.7);border:1px solid var(--line);border-radius:10px;padding:5px 10px;font-size:13px;display:flex;align-items:center;gap:8px}
+#arr{display:inline-block;color:var(--gold);font-size:18px}
+#cross{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.55)}
+#hint{position:absolute;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);font-size:12px;color:var(--mute);background:rgba(10,18,25,.6);padding:3px 10px;border-radius:8px;white-space:nowrap}
+#stick{position:absolute;left:18px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06);pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,210,122,.55)}
+#vig{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.5) 100%)}
+#endb{position:absolute;right:8px;bottom:calc(10px + env(safe-area-inset-bottom,0px));pointer-events:auto;padding:8px 14px;font-size:13px}
+#ov{position:fixed;inset:0;background:rgba(3,8,12,.7);display:none;align-items:flex-end;justify-content:center;z-index:6}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:18px 18px 0 0;width:100%;max-width:640px;max-height:92%;overflow-y:auto;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.opt{display:block;width:100%;text-align:left;font:inherit;cursor:pointer;background:#0b141b;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:9px}
+.opt:hover{border-color:var(--gold)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:4px;color:#10181d;margin-right:6px}
+.Interpersonal{background:var(--int)}.Informational{background:var(--inf)}.Decisional{background:var(--dec)}
+.fb{border-left:3px solid var(--gold);padding-left:10px;margin:10px 0 14px}
+.row{display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:13px}
+.row .l{width:120px;flex:none}.row .t{flex:1;height:12px;background:var(--line);border-radius:3px;overflow:hidden}.row .t i{display:block;height:100%}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="vig"></div>
+<div id="title" class="full">
+ <div class="box" style="text-align:center">
+  <h1>Meridian City</h1>
+  <div class="sub">Ten hats. One shift. Fifty stops.</div>
+  <p>Henry Mintzberg found that managers switch between ten roles all day. Explore the city in first person, enter each glowing marker and choose how to respond. Every choice puts on one of the ten hats.</p>
+  <p class="mute" id="how"></p>
+  <p class="mute">Graphics <select id="q"><option value="0">Balanced</option><option value="1">High</option><option value="2">Ultra (4K, strong device)</option></select></p>
+  <button class="btn" id="begin">Start your day</button>
+ </div>
+</div>
+
+<div id="hud" class="hide">
+ <canvas id="mm" width="110" height="110"></canvas>
+ <div id="meters"><span>Morale<b id="v0">50</b></span><span>Results<b id="v1">50</b></span><span>Trust<b id="v2">50</b></span></div>
+ <div id="obj"><span id="arr">▲</span><span id="ot"></span></div>
+ <button id="endb" class="btn">End shift</button>
+ <div id="cross"></div>
+ <div id="hint"></div>
+ <div id="stick" class="hide"><i id="knob"></i></div>
+</div>
+
+<div id="ov"><div class="sheet" id="sheet"></div></div>
+
+<div id="end" class="full hide">
+ <div class="box">
+  <h1>Day complete</h1>
+  <p id="verdict"></p>
+  <canvas id="tri" width="300" height="230" style="width:100%;max-width:300px;display:block;margin:0 auto 10px"></canvas>
+  <h2>Hats you wore</h2><div id="chart"></div>
+  <h2 style="margin-top:14px">The lesson</h2><p id="lesson"></p>
+  <button class="btn" id="again">Play again</button>
+ </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+var T=[
+["Team all-hands","Staff fear a reorg rumour before Monday’s meeting.",["Reassure them and set direction","Le"],["Read out the reorg memo","Di"],["Open with the intern welcome","Fi"]],
+["Server outage","The client portal is down and calls flood in.",["Reassign engineers and fix it now","Dh"],["Call the client and explain","Sp"],["Study logs for an hour first","Mo"]],
+["Budget clash","Two teammates want the last training budget.",["Fund the one tied to goals","Ra"],["Split it, agree smaller scopes","Ne"],["Wait for them to sort it out","Mo"]],
+["Team conflict","Two engineers refuse to share a module.",["Mediate a compromise","Dh"],["Coach each privately","Le"],["Split the module quietly","Ra"]],
+["New idea","A designer pitches a feature for a new market.",["Sponsor a small pilot","En"],["Praise them, let them lead","Le"],["Wait for more market data","Mo"]],
+["Vendor lunch","A key vendor invites you to lunch.",["Go and build the relationship","Li"],["Send a colleague, protect time","Ra"],["Go only for the photo","Fi"]],
+["Executive update","Your boss wants a launch status.",["Present progress and risks plainly","Sp"],["Negotiate more time","Ne"],["Say all is fine","Di"]],
+["Retirement","A veteran colleague retires today.",["Give the farewell speech","Fi"],["Network with other teams there","Li"],["Skip it, reports are due","Mo"]],
+["Layoff rumour","Staff hear layoffs are coming. None are planned.",["Share what you know openly","Di"],["Meet people one-to-one","Le"],["Ignore it","Mo"]],
+["Missed deadline","A project slipped by a week.",["Re-plan and fix the cause","Dh"],["Warn the client early","Sp"],["Keep watching until Friday","Mo"]],
+["Raise request","A star analyst asks for a raise.",["Negotiate a package with growth","Ne"],["Offer only what budget allows","Ra"],["Tell them to be patient","Fi"]],
+["Rival launch","A rival ships a similar product.",["Study the launch and customer reaction","Mo"],["Plan a differentiating feature","En"],["Say publicly it doesn’t matter","Sp"]],
+["Audit visit","Auditors arrive unannounced.",["Host them, answer questions","Sp"],["Brief staff on what to expect","Di"],["Avoid them","Mo"]],
+["New hire","A new analyst starts today.",["Mentor and set expectations","Le"],["Give a formal welcome","Fi"],["Email the handbook","Di"]],
+["Supplier delay","Delivery will be two weeks late.",["Negotiate partial shipment and a discount","Ne"],["Find another supplier","Dh"],["Wait and see","Mo"]],
+["Press call","A journalist asks about a defect.",["Give an honest, prepared statement","Sp"],["Forward the call to a colleague","Ra"],["Say nothing","Mo"]],
+["Flexible work","Staff ask for hybrid schedules.",["Pilot a hybrid trial","En"],["Agree a compromise","Ne"],["Refuse without discussion","Ra"]],
+["Borrowed staff","Another department needs two of your people.",["Lend one, build goodwill","Li"],["Decide by project value","Ra"],["Refuse to discuss it","Mo"]],
+["Angry customer","A big client is furious about billing.",["Call, apologise, explain the fix","Sp"],["Fix the billing glitch","Dh"],["Send a template email","Di"]],
+["Quarter goals","Time to set next quarter’s targets.",["Align money and time to priorities","Ra"],["Review last quarter’s data","Mo"],["Launch a bold new initiative","En"]],
+["Training day","A skills workshop is planned.",["Join and support learning","Le"],["Pass on key knowledge","Di"],["Skip it, you know it","Mo"]],
+["Burnout","Your top performer looks exhausted.",["Talk, then rebalance workload","Le"],["Reassign some tasks","Ra"],["Watch for more signs","Mo"]],
+["Poaching","A rival tries to hire your analyst.",["Counter with a growth plan","Ne"],["Ask what they want","Le"],["Wish them luck","Fi"]],
+["Conference talk","You are invited to speak at an industry event.",["Accept and represent the firm","Sp"],["Use it to meet contacts","Li"],["Decline, no time","Ra"]],
+["Safety lapse","A safety rule was ignored on the floor.",["Stop work and fix it now","Dh"],["Remind everyone of the rules","Di"],["Note it for the report","Mo"]],
+["Old software","Legacy tools slow everyone.",["Pilot a modern tool","En"],["Budget for the upgrade","Ra"],["Compare options in a sheet","Mo"]],
+["VIP visit","A delegation tours the office.",["Greet and host them","Fi"],["Present the company vision","Sp"],["Leave it to reception","Ra"]],
+["Sales dip","Sales dip quietly in three regions.",["Dig into the dashboards","Mo"],["Call an emergency fix meeting","Dh"],["Tell sales to try harder","Le"]],
+["Merger talks","Leadership floats merging with a partner.",["Represent your team’s interests","Ne"],["Gather views from partner staff","Li"],["Announce it as done","Sp"]],
+["Weekend work","A deadline needs weekend shifts.",["Explain why, share the load","Le"],["Assign by availability","Ra"],["Just announce the roster","Di"]],
+["Lost files","Nobody can find shared documents.",["Share a clear structure and guide","Di"],["Start a knowledge project","En"],["Hope people learn","Mo"]],
+["Charity run","The firm sponsors a charity run.",["Join and say a few words","Fi"],["Partner with the charity","Li"],["Count the cost","Ra"]],
+["Cost cut","Finance asks for 10% savings.",["Cut the least valuable spending","Ra"],["Negotiate a smaller target","Ne"],["Cut evenly everywhere","Di"]],
+["Quality dip","Defects rose this month.",["Review metrics for root cause","Mo"],["Stop the line and fix it","Dh"],["Promise customers perfection","Sp"]],
+["New market","An overseas client wants to start.",["Pilot a small launch","En"],["Meet local partners","Li"],["Sign on any terms","Ne"]],
+["Scope creep","The client keeps adding requests.",["Renegotiate scope and price","Ne"],["Explain the limits","Sp"],["Add it all quietly","Ra"]],
+["Office gossip","Two staff spread rumours about a colleague.",["Talk to them, restore trust","Dh"],["Reinforce team values","Le"],["Ignore it","Mo"]],
+["Head-office memo","A new strategy arrives from above.",["Translate it for your team","Di"],["Read and file it","Mo"],["Quote it in a press note","Sp"]],
+["Career advice","A junior asks about their career.",["Give time and guidance","Le"],["Introduce useful contacts","Li"],["Say you’re busy","Ra"]],
+["Resource crunch","Three projects need one developer.",["Rank by value and assign","Ra"],["Negotiate timelines","Ne"],["Let them choose","Le"]],
+["Regulator visit","Regulators request records.",["Provide records, answer clearly","Sp"],["Check every file first","Mo"],["Delay as long as possible","Ne"]],
+["Hack day","Staff run an innovation day.",["Back the best ideas with budget","En"],["Cheer them on","Le"],["Open with a ribbon-cutting","Fi"]],
+["Team award","Your team wins an internal award.",["Accept it and credit the team","Fi"],["Tell staff in a note","Di"],["Keep it quiet","Mo"]],
+["Deleted file","An intern deleted a shared folder.",["Restore backup, then fix the process","Dh"],["Support them calmly","Le"],["Check who else has access","Mo"]],
+["University link","A university offers joint research.",["Build the network","Li"],["Scope a pilot","En"],["Haggle over every term","Ne"]],
+["Staff reps","Employee reps ask about working hours.",["Negotiate fair terms","Ne"],["Explain current policy","Sp"],["Send them the policy PDF","Di"]],
+["Appraisals","Mid-year reviews are due.",["Give fair feedback and goals","Le"],["Review performance data","Mo"],["Rank by budget impact","Ra"]],
+["Phishing attack","A phishing attack hits the team.",["Contain, reset passwords, brief staff","Dh"],["Warn all staff","Di"],["Track the sender","Mo"]],
+["Market scan","Planning needs customer insight.",["Scan trends, customers, rivals","Mo"],["Pitch a bold bet","En"],["Announce a plan","Sp"]],
+["Year-end party","The year-end party needs a host.",["Host and thank everyone","Fi"],["Recognise team wins","Le"],["Mingle with other teams","Li"]]];
+var RN={Fi:"Figurehead",Le:"Leader",Li:"Liaison",Mo:"Monitor",Di:"Disseminator",Sp:"Spokesperson",En:"Entrepreneur",Dh:"Disturbance Handler",Ra:"Resource Allocator",Ne:"Negotiator"};
+var RF={Fi:[8,0,4],Le:[9,3,6],Li:[2,5,5],Mo:[0,5,4],Di:[3,3,8],Sp:[0,4,8],En:[5,8,2],Dh:[4,8,5],Ra:[-1,8,2],Ne:[4,5,6]};
+var RT={Fi:"Figureheads carry out ceremonial duties that symbolise the organisation.",Le:"Leaders motivate, coach and direct their people.",Li:"Liaisons build outside contacts that bring information and favours.",Mo:"Monitors scan the environment for information.",Di:"Disseminators pass information on to the team.",Sp:"Spokespersons speak for the organisation to outsiders.",En:"Entrepreneurs start improvement projects and take calculated risks.",Dh:"Disturbance handlers respond when pressure strikes.",Ra:"Resource allocators decide who gets money, time and people.",Ne:"Negotiators bargain on the team’s behalf."};
+var ROLES=Object.keys(RN).map(function(k){return RN[k]});
+var GR={},GC={Interpersonal:"#4fd0e0",Informational:"#f2b04a",Decisional:"#b58cf0"},CL={Interpersonal:0x4fd0e0,Informational:0xf2b04a,Decisional:0xb58cf0};
+"Fi Le Li".split(" ").forEach(function(k){GR[RN[k]]="Interpersonal"});"Mo Di Sp".split(" ").forEach(function(k){GR[RN[k]]="Informational"});"En Dh Ra Ne".split(" ").forEach(function(k){GR[RN[k]]="Decisional"});
+var S=T.map(function(t,i){var s=i*7919+11,r=function(){s=(s*16807)%2147483647;return s/2147483647};
+ var op=[2,3,4].map(function(k,q){var c=t[k][1];return[t[k][0],RN[c],GR[RN[c]],RF[c].map(function(v){return Math.round(v*[1.2,.5,-.7][q])}),
+  (q==0?"Best fit. ":q==1?"Reasonable, but the best hat was "+RN[t[2][1]]+". ":"Weak fit. The best hat was "+RN[t[2][1]]+". ")+RT[c]]});
+ op.sort(function(){return r()-.5});
+ return{n:"Task "+(i+1)+" of "+T.length,h:t[0],s:t[1],o:op,c:CL[GR[RN[t[2][1]]]]}});
+var $=function(x){return document.getElementById(x)};
+var touch="ontouchstart" in window;
+$("how").textContent=touch?"Left thumb: stick to walk. Right side: drag to look around.":"Click the view to capture the mouse. WASD to walk, Shift to run, mouse to look.";
+$("hint").textContent=touch?"Walk into a glowing marker":"WASD move · Shift run · Mouse look · Esc releases the mouse";
+if(touch)$("stick").classList.remove("hide");$("q").value=touch?"1":"2";$("q").onchange=function(){if(ren)applyQ()};
+
+var m,counts,done,px,pz,yaw,pitch,running=false,open=false,dayT=0,tm=0,bobT=0,keys={},jx=0,jy=0;
+var pedL,haloMat,shopM,sunSpr,moonSpr,stars,cloudG,envM=[],skyM,skyMesh,peds=[],pedB,pedH,boxes=[],mats=[],lampMat,cars=[],marks=[],clock;
+var PITCH=64,B=50,ren,scene,cam,hemi,sun,mini=document.createElement("canvas");
+mini.width=mini.height=480;
+
+function init(){
+ var cvs=$("gl");
+ ren=new THREE.WebGLRenderer({canvas:cvs,antialias:true,powerPreference:"high-performance"});
+ 
+ ren.outputEncoding=THREE.sRGBEncoding;ren.toneMapping=THREE.ACESFilmicToneMapping;
+ ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;
+ scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(72,1,.1,320);cam.rotation.order="YXZ";
+ scene.background=new THREE.Color(0x8fc0ea);scene.fog=new THREE.Fog(0x8fc0ea,40,230);
+ hemi=new THREE.HemisphereLight(0xcfe6ff,0x38442e,.9);sun=new THREE.DirectionalLight(0xffe0b0,1.3);
+ scene.add(hemi);scene.add(sun);scene.add(sun.target);
+ {sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.35;var c=sun.shadow.camera;c.left=c.bottom=-70;c.right=c.top=70;c.near=1;c.far=260;sun.shadow.bias=-.0004}
+ build();extras();clock=new THREE.Clock();applyQ();frame();
+}
+function onResize(){var w=innerWidth,h=innerHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener("resize",function(){if(ren)onResize()});
+
+function rnd(s){return function(){s=(s*16807)%2147483647;return s/2147483647}}
+function tex(wall,win,rows,cols){var c=document.createElement("canvas");c.width=c.height=256;var g=c.getContext("2d");g.fillStyle=wall;g.fillRect(0,0,256,256);
+ var gw=256/cols,gh=256/rows;
+ for(var r=0;r<rows;r++){g.fillStyle="rgba(255,255,255,.08)";g.fillRect(0,r*gh,256,3);
+  for(var k=0;k<cols;k++){var x=k*gw+gw*.15,y=r*gh+gh*.2,w=gw*.7,h=gh*.62,on=(r*7+k*13)%5!=0,gg=g.createLinearGradient(0,y,0,y+h);
+   gg.addColorStop(0,on?win:"#10161e");gg.addColorStop(1,on?"#5d7c9c":"#05080c");g.fillStyle=gg;g.fillRect(x,y,w,h);g.fillStyle="rgba(0,0,0,.4)";g.fillRect(x+w/2-1,y,2,h)}}
+ for(var i=0;i<400;i++){g.fillStyle="rgba(0,0,0,"+Math.random()*.06+")";g.fillRect(Math.random()*256,Math.random()*256,3,3)}
+ var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t}
+function mk(g,mat,x,y,z,sh){var o=new THREE.Mesh(g,mat);o.position.set(x,y,z);if(sh){o.castShadow=true;o.receiveShadow=true}scene.add(o);return o}
+function build(){
+ var R=rnd(7),mg=mini.getContext("2d"),i,cx,cz,O=240;
+ var base=[tex("#2d333b","#a9c8e6",6,5),tex("#4a4038","#c9d9e8",5,4),tex("#3a4650","#9bbbd8",7,6),tex("#55565a","#b6cfe4",6,4)];
+ mg.fillStyle="#1d2a22";mg.fillRect(0,0,480,480);
+ skyM=new THREE.ShaderMaterial({uniforms:{t:{value:new THREE.Color(0x3c6ebe)},h:{value:new THREE.Color(0x8fc0ea)}},
+  vertexShader:"varying float y;void main(){y=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+  fragmentShader:"uniform vec3 t,h;varying float y;void main(){gl_FragColor=vec4(mix(h,t,pow(clamp(y,0.,1.),.5)),1.);\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n}",side:THREE.BackSide,depthWrite:false,fog:false});
+ skyMesh=new THREE.Mesh(new THREE.SphereGeometry(300,16,12),skyM);skyMesh.renderOrder=-1;scene.add(skyMesh);
+ var gr=mk(new THREE.PlaneGeometry(600,600),new THREE.MeshStandardMaterial({map:grass(),roughness:1}),0,0,0,0);gr.rotation.x=-Math.PI/2;gr.receiveShadow=true;
+ var rc=document.createElement("canvas");rc.width=rc.height=64;var rg=rc.getContext("2d");rg.fillStyle="#2a2d31";rg.fillRect(0,0,64,64);
+ for(i=0;i<80;i++){rg.fillStyle="rgba(255,255,255,"+R()*.05+")";rg.fillRect(R()*64,R()*64,2,2)}
+ rg.fillStyle="#d8b84a";rg.fillRect(30,0,4,32);
+ var rt=new THREE.CanvasTexture(rc);rt.encoding=THREE.sRGBEncoding;rt.wrapS=rt.wrapT=THREE.RepeatWrapping;rt.repeat.set(1,31);
+ var rm=new THREE.MeshStandardMaterial({map:rt,bumpMap:rt,bumpScale:.5,roughness:.5,metalness:.15});envM.push(rm);
+ for(i=-224;i<=224;i+=64){
+  var a=mk(new THREE.PlaneGeometry(14,500),rm,i,.03,0,0);a.rotation.x=-Math.PI/2;a.receiveShadow=true;
+  var b=mk(new THREE.PlaneGeometry(14,500),rm,0,.04,i,0);b.rotation.set(-Math.PI/2,0,Math.PI/2);b.receiveShadow=true;
+  mg.fillStyle="#3a3e45";mg.fillRect(i+O-7,0,14,480);mg.fillRect(0,i+O-7,480,14)}
+ var slab=new THREE.MeshStandardMaterial({map:pave(),roughness:.9}),trunk=new THREE.MeshStandardMaterial({color:0x4a3626}),leaf=new THREE.MeshStandardMaterial({color:0x2f6b38,roughness:1}),trees=[],lamps=[],mi=0;
+ function addB(x,z,w,d,h,vi,col){
+  var t=base[vi].clone();t.needsUpdate=true;t.repeat.set(Math.max(1,Math.round(w/9)),Math.max(1,Math.round(h/9)));
+  var mt=new THREE.MeshStandardMaterial({map:t,emissiveMap:t,emissive:0xffd9a0,emissiveIntensity:0,roughness:.45,metalness:.25,bumpMap:t,bumpScale:1.5});mats.push(mt);
+  mk(new THREE.BoxGeometry(w,h,d),mt,x,h/2+.3,z,1);boxes.push([x,z,w/2+.2,d/2+.2]);
+  mk(new THREE.BoxGeometry(w*.4,2,d*.4),slab,x,h+1.3,z,0);shopM=shopM||new THREE.MeshStandardMaterial({color:0xb89868,roughness:.6,emissive:0xffc070,emissiveIntensity:0});mk(new THREE.BoxGeometry(w+.3,3.2,d+.3),shopM,x,1.9,z,0);
+  if(col)mk(new THREE.BoxGeometry(w+.6,1.2,d+.6),new THREE.MeshBasicMaterial({color:col}),x,h+.9,z,0)}
+ for(cx=-3;cx<=3;cx++)for(cz=-3;cz<=3;cz++){
+  var X=cx*PITCH,Z=cz*PITCH;mk(new THREE.BoxGeometry(B,.3,B),slab,X,.15,Z,1).castShadow=false;
+  mg.fillStyle="#50545a";mg.fillRect(X+O-25,Z+O-25,50,50);
+  [[-26,-26],[26,-26],[-26,26],[26,26]].forEach(function(q){lamps.push([X+q[0],Z+q[1]])});
+  if(cx==0&&cz==0){
+   for(i=0;i<16;i++){var an=i/16*6.283;trees.push([X+Math.cos(an)*17,Z+Math.sin(an)*17,1.2+R()*.5])}
+   mg.fillStyle="#2f5a35";mg.fillRect(X+O-25,Z+O-25,50,50);
+   [-7,7].forEach(function(q){S[mi].x=X+q;S[mi].z=Z;marks.push({x:X+q,z:Z,i:mi});mi++});continue}
+  var s=S[mi],hh=18+R()*40+(4-Math.max(Math.abs(cx),Math.abs(cz)))*7;
+  s.x=X;s.z=Z+14;marks.push({x:X,z:Z+14,i:mi});
+  [-10,10].forEach(function(q,k){var h2=hh*(k?.75:1);addB(X+q,Z-9,18,22,h2,(mi+k)%4,s.c);mg.fillStyle="#6a7078";mg.fillRect(X+q+O-9,Z-9+O-11,18,22)});
+  mg.fillStyle="#"+("000000"+s.c.toString(16)).slice(-6);mg.fillRect(X+O-3,Z+14+O-3,6,6);
+  trees.push([X-15,Z+17,1.1],[X+15,Z+17,1.1]);mi++}
+ function inst(g,mt,arr,y,sc){var im=new THREE.InstancedMesh(g,mt,arr.length),o=new THREE.Object3D();
+  arr.forEach(function(p,k){o.position.set(p[0],y(p),p[1]);o.scale.setScalar(sc?sc(p):1);o.updateMatrix();im.setMatrixAt(k,o.matrix)});im.castShadow=true;scene.add(im);return im}
+ inst(new THREE.CylinderGeometry(.18,.25,3,6),trunk,trees,function(){return 1.8});
+ inst(new THREE.IcosahedronGeometry(2.4,1),leaf,trees,function(p){return 4.9*p[2]},function(p){return p[2]});
+ lampMat=new THREE.MeshBasicMaterial({color:0x555555});
+ inst(new THREE.CylinderGeometry(.12,.16,8,6),new THREE.MeshStandardMaterial({color:0x2b2f34}),lamps,function(){return 4});
+ inst(new THREE.SphereGeometry(.55,8,8),lampMat,lamps,function(){return 8.2});haloMat=new THREE.MeshBasicMaterial({color:0xffc880,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,fog:false});inst(new THREE.SphereGeometry(2,8,8),haloMat,lamps,function(){return 8.2}).castShadow=false;
+ // pedestrians
+ var NP=160,col=new THREE.Color(),pc=[0xc0392b,0x2c6fbb,0xe8e8e8,0x222222,0xd9a21b,0x3a8f5c,0x8e44ad,0x16a085];
+ pedB=new THREE.InstancedMesh(new THREE.CylinderGeometry(.23,.27,.7,8),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8}),NP);
+ pedH=new THREE.InstancedMesh(new THREE.SphereGeometry(.21,8,8),new THREE.MeshStandardMaterial({color:0xe0b08c,roughness:.7}),NP);
+ pedB.castShadow=pedH.castShadow=true;var lg=new THREE.CylinderGeometry(.09,.075,.75,6);lg.translate(0,-.375,0);pedL=new THREE.InstancedMesh(lg,new THREE.MeshStandardMaterial({color:0x252a33,roughness:.9}),NP*2);pedL.castShadow=true;scene.add(pedL);
+ for(i=0;i<NP;i++){peds.push({X:(Math.floor(R()*7)-3)*PITCH,Z:(Math.floor(R()*7)-3)*PITCH,u:R()*180,v:(R()<.5?-1:1)*(1.1+R()*.8),ph:R()*6});pedB.setColorAt(i,col.setHex(pc[i%8]))}
+ pedB.instanceColor.needsUpdate=true;scene.add(pedB);scene.add(pedH);
+ // traffic
+ var cc=[0xc0392b,0x2c6fbb,0xe8e8e8,0x222222,0xd9a21b,0x3a8f5c],wg=new THREE.CylinderGeometry(.4,.4,.3,10);wg.rotateZ(Math.PI/2);
+ var wm=new THREE.MeshStandardMaterial({color:0x101010}),hl=new THREE.MeshBasicMaterial({color:0xfff2c0}),gl=new THREE.MeshStandardMaterial({color:0x1a222b,roughness:.2,metalness:.8});
+ for(i=0;i<28;i++){
+  var g=new THREE.Group(),cm=new THREE.MeshStandardMaterial({color:cc[i%6],roughness:.18,metalness:.85});envM.push(cm,gl);
+  var bd=new THREE.Mesh(new THREE.BoxGeometry(2,.9,4.4),cm);bd.position.y=.8;bd.castShadow=true;g.add(bd);
+  var cb=new THREE.Mesh(new THREE.BoxGeometry(1.7,.7,2.2),gl);cb.position.set(0,1.55,-.2);g.add(cb);
+  [-.7,.7].forEach(function(x){var l=new THREE.Mesh(new THREE.BoxGeometry(.4,.25,.1),hl);l.position.set(x,.85,2.2);g.add(l)});
+  [[-1,1.4],[1,1.4],[-1,-1.4],[1,-1.4]].forEach(function(q){var w=new THREE.Mesh(wg,wm);w.position.set(q[0],.4,q[1]);g.add(w)});
+  scene.add(g);cars.push({g:g,ax:(i>>3)%2,rd:-224+64*(i%8),dir:(i%3==0)?-1:1,p:(R()*2-1)*230,sp:8+R()*8})}
+ // markers
+ marks.forEach(function(k){
+  var s=S[k.i],mt=new THREE.MeshBasicMaterial({color:s.c,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending,fog:false});
+  var beam=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,50,16,1,true),mt);beam.position.set(k.x,25,k.z);scene.add(beam);
+  var ring=new THREE.Mesh(new THREE.TorusGeometry(2.3,.18,8,24),new THREE.MeshBasicMaterial({color:s.c}));ring.rotation.x=Math.PI/2;ring.position.set(k.x,.5,k.z);scene.add(ring);
+  var c=document.createElement("canvas");c.width=256;c.height=64;var g=c.getContext("2d");g.font="bold 28px Trebuchet MS,sans-serif";g.textAlign="center";g.fillStyle="rgba(8,14,20,.75)";g.fillRect(0,8,256,48);g.fillStyle="#fff";g.fillText(s.h,128,42);
+  var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),fog:false}));sp.scale.set(12,3,1);sp.position.set(k.x,8,k.z);scene.add(sp);
+  k.beam=beam;k.ring=ring;k.sp=sp});
+}
+function soft(r,g,b){var c=document.createElement("canvas");c.width=c.height=128;var x=c.getContext("2d"),q=x.createRadialGradient(64,64,0,64,64,64),k="rgba("+r+","+g+","+b+",";
+ q.addColorStop(0,k+"1)");q.addColorStop(.35,k+".35)");q.addColorStop(1,k+"0)");x.fillStyle=q;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)}
+function noiseTex(base,n,rep,grid){var c=document.createElement("canvas");c.width=c.height=128;var g=c.getContext("2d");g.fillStyle=base;g.fillRect(0,0,128,128);
+ for(var i=0;i<n;i++){g.fillStyle="rgba("+(Math.random()<.5?"0,0,0":"255,255,255")+","+Math.random()*.08+")";g.fillRect(Math.random()*128,Math.random()*128,2,2)}
+ if(grid){g.strokeStyle="rgba(0,0,0,.28)";g.lineWidth=2;for(i=0;i<=128;i+=32){g.beginPath();g.moveTo(i,0);g.lineTo(i,128);g.moveTo(0,i);g.lineTo(128,i);g.stroke()}}
+ var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep);t.anisotropy=8;return t}
+function pave(){return noiseTex("#8e9196",900,6,1)}
+function grass(){return noiseTex("#3d5a38",1500,70,0)}
+function applyQ(){var q=+$("q").value,d=devicePixelRatio||1;
+ ren.setPixelRatio(q==2?Math.min(touch?2.5:3,Math.max(d,touch?2:3840/innerWidth)):q==1?Math.min(d,1.75):1);
+ ren.setSize(innerWidth,innerHeight,false);
+ sun.castShadow=q>0;var sz=q==2?4096:2048;if(sun.shadow.mapSize.x!=sz){sun.shadow.mapSize.set(sz,sz);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}}
+function extras(){
+ var R=rnd(99),i,pm=new THREE.PMREMGenerator(ren),es=new THREE.Scene();
+ es.add(new THREE.Mesh(new THREE.SphereGeometry(100,16,12),skyM));scene.environment=pm.fromScene(es).texture;pm.dispose();
+ var pos=new Float32Array(2100);
+ for(i=0;i<700;i++){var u=R()*6.283,v=R()*.95+.05,r=Math.sqrt(1-v*v);pos[i*3]=Math.cos(u)*r*280;pos[i*3+1]=v*280;pos[i*3+2]=Math.sin(u)*r*280}
+ var sg=new THREE.BufferGeometry();sg.setAttribute("position",new THREE.BufferAttribute(pos,3));
+ stars=new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:1.8,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false}));skyMesh.add(stars);
+ function sp(t,w,o){return new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,opacity:o||1,fog:false,depthWrite:false,blending:THREE.AdditiveBlending}))}
+ sunSpr=sp(soft(255,225,170));sunSpr.scale.set(120,120,1);skyMesh.add(sunSpr);
+ moonSpr=sp(soft(200,220,255));moonSpr.scale.set(50,50,1);skyMesh.add(moonSpr);
+ cloudG=new THREE.Group();
+ for(i=0;i<16;i++){var s=new THREE.Sprite(new THREE.SpriteMaterial({map:soft(255,255,255),transparent:true,opacity:.6,fog:false,depthWrite:false})),a=R()*6.283,el=.12+R()*.4;
+  s.position.set(Math.cos(a)*230*Math.cos(el),230*Math.sin(el)+20,Math.sin(a)*230*Math.cos(el));s.scale.set(90+R()*80,30+R()*20,1);cloudG.add(s)}
+ skyMesh.add(cloudG);
+ var gA=new THREE.PlaneGeometry(3,.9),gB=new THREE.PlaneGeometry(.9,3),cm=new THREE.MeshStandardMaterial({color:0xdddddd,roughness:.7}),A=[],Bq=[];
+ gA.rotateX(-Math.PI/2);gB.rotateX(-Math.PI/2);
+ for(var ix=-224;ix<=224;ix+=64)for(var iz=-224;iz<=224;iz+=64)for(var k=0;k<6;k++){var o=-5.5+k*2.2;[-9.5,9.5].forEach(function(d){A.push([ix+d,iz+o]);Bq.push([ix+o,iz+d])})}
+ function ins(g,arr){var im=new THREE.InstancedMesh(g,cm,arr.length),m=new THREE.Object3D();arr.forEach(function(p,j){m.position.set(p[0],.07,p[1]);m.updateMatrix();im.setMatrixAt(j,m.matrix)});im.receiveShadow=true;scene.add(im)}
+ ins(gA,A);ins(gB,Bq);
+}
+function animPeds(){
+ var o=new THREE.Object3D(),P=peds.length;o.rotation.order="YXZ";
+ for(var i=0;i<P;i++){var p=peds[i];p.u=(p.u+p.v*.016+180)%180;var f=p.u%45,sd=Math.floor(p.u/45),x,z,dx,dz;
+  if(sd==0){x=-22.5+f;z=-22.5;dx=1;dz=0}else if(sd==1){x=22.5;z=-22.5+f;dx=0;dz=1}else if(sd==2){x=22.5-f;z=22.5;dx=-1;dz=0}else{x=-22.5;z=22.5-f;dx=0;dz=-1}
+  var sg=p.v<0?-1:1,ry=Math.atan2(dx*sg,dz*sg),sw=Math.sin(tm*7+p.ph)*.6,bob=Math.abs(Math.sin(tm*7+p.ph))*.03,wx=p.X+x,wz=p.Z+z,cr=Math.cos(ry)*.11,sr=Math.sin(ry)*.11;
+  o.rotation.set(0,ry,0);o.position.set(wx,1.4+bob,wz);o.updateMatrix();pedB.setMatrixAt(i,o.matrix);
+  o.position.y=1.98+bob;o.updateMatrix();pedH.setMatrixAt(i,o.matrix);
+  o.rotation.set(sw,ry,0);o.position.set(wx+cr,1.05+bob,wz-sr);o.updateMatrix();pedL.setMatrixAt(i*2,o.matrix);
+  o.rotation.set(-sw,ry,0);o.position.set(wx-cr,1.05+bob,wz+sr);o.updateMatrix();pedL.setMatrixAt(i*2+1,o.matrix)}
+ pedB.instanceMatrix.needsUpdate=pedH.instanceMatrix.needsUpdate=pedL.instanceMatrix.needsUpdate=true;
+ if(done)marks.forEach(function(k){if(!done[k.i])k.sp.visible=Math.hypot(k.x-px,k.z-pz)<75});
+}
+function skyFx(){
+ var n=Math.max(0,Math.min(1,(dayT-.3)/.5)),v=sun.position.clone().sub(sun.target.position).normalize().multiplyScalar(270);
+ haloMat.opacity=n*.5;shopM.emissiveIntensity=n*1.1;
+ var ei=Math.max(.1,1-dayT*.9);mats.forEach(function(x){x.envMapIntensity=ei*.5});envM.forEach(function(x){x.envMapIntensity=ei});
+ sunSpr.position.copy(v);sunSpr.material.opacity=Math.max(0,1-dayT*1.5);
+ moonSpr.position.set(-v.x,Math.abs(v.y)*.5+70,-v.z);moonSpr.material.opacity=Math.max(0,(dayT-.5)*2);
+ stars.material.opacity=Math.max(0,(dayT-.55)*2.2);cloudG.rotation.y=tm*.004;
+ var cc=Math.max(.05,1-dayT*.9);cloudG.children.forEach(function(s){s.material.color.setScalar(cc);s.material.opacity=.6*(1-dayT*.3)});
+}
+
+function mix(a,b,t){return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]}
+function env(){
+ var t=dayT,c=t<.55?mix([143,192,234],[232,150,95],t/.55):mix([232,150,95],[6,11,24],(t-.55)/.45);
+ scene.background.setRGB(c[0]/255,c[1]/255,c[2]/255);scene.fog.color.copy(scene.background);if(skyM){skyM.uniforms.h.value.copy(scene.background);var z=mix([60,110,190],[2,4,12],t);skyM.uniforms.t.value.setRGB(z[0]/255,z[1]/255,z[2]/255)}
+ sun.intensity=1.4-1.25*t;var sc=mix([255,224,176],[111,143,240],t);sun.color.setRGB(sc[0]/255,sc[1]/255,sc[2]/255);
+ hemi.intensity=.95-.67*t;var e=.95-.7*t;
+ sun.position.set(px+Math.cos(.7)*100*Math.cos(e),100*Math.sin(e),pz+Math.sin(.7)*100*Math.cos(e));sun.target.position.set(px,0,pz);
+ var n=Math.max(0,Math.min(1,(t-.3)/.5));mats.forEach(function(x){x.emissiveIntensity=n*.9});
+ lampMat.color.setRGB(.35+n*.65,.32+n*.55,.2+n*.2);skyFx();
+}
+function frame(){
+ requestAnimationFrame(frame);var dt=Math.min(clock.getDelta(),.05);tm+=dt;
+ cars.forEach(function(c){c.p+=c.dir*c.sp*dt;if(c.p>240)c.p=-240;if(c.p<-240)c.p=240;
+  var off=c.dir>0?-3.5:3.5;if(c.ax==0){c.g.position.set(c.rd+off,0,c.p);c.g.rotation.y=c.dir>0?0:Math.PI}else{c.g.position.set(c.p,0,c.rd+off);c.g.rotation.y=c.dir>0?Math.PI/2:-Math.PI/2}});
+ animPeds();marks.forEach(function(k){if(k.beam.visible){k.ring.scale.setScalar(1+.12*Math.sin(tm*3));k.beam.material.opacity=.22+.08*Math.sin(tm*2)}});
+ if(running){
+  if(!open)move(dt);
+  dayT+=(Math.min(1,done.filter(Boolean).length/22)-dayT)*Math.min(1,dt*.8);
+  env();cam.position.set(px,1.7+Math.sin(bobT)*.04,pz);cam.rotation.set(pitch,yaw,0);
+  if(!open)checkMarks();hudUpdate();
+ }else{px=px||0;pz=pz||0;dayT=.15;env();cam.position.set(Math.cos(tm*.08)*190,75,Math.sin(tm*.08)*190);cam.lookAt(0,12,0)}
+ if(skyMesh)skyMesh.position.copy(cam.position);ren.render(scene,cam);
+}
+function move(dt){
+ var f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-jy,r=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+jx,l=Math.hypot(f,r);
+ if(l>1){f/=l;r/=l;l=1}
+ var sp=((keys.shift||Math.hypot(jx,jy)>.92)?10:5.5)*dt;
+ px+=(-Math.sin(yaw)*f+Math.cos(yaw)*r)*sp;pz+=(-Math.cos(yaw)*f-Math.sin(yaw)*r)*sp;bobT+=l*dt*9;
+ for(var i=0;i<boxes.length;i++){var b=boxes[i],ox=px-b[0],oz=pz-b[1],hx=b[2]+.5,hz=b[3]+.5;
+  if(Math.abs(ox)<hx&&Math.abs(oz)<hz){var ix=hx-Math.abs(ox),iz=hz-Math.abs(oz);if(ix<iz)px+=ox>0?ix:-ix;else pz+=oz>0?iz:-iz}}
+ px=Math.max(-235,Math.min(235,px));pz=Math.max(-235,Math.min(235,pz));
+}
+function checkMarks(){for(var i=0;i<marks.length;i++){var k=marks[i];if(!done[k.i]&&Math.hypot(px-k.x,pz-k.z)<3.4){enter(k);break}}}
+function hudUpdate(){
+ var best=null,bd=1e9;marks.forEach(function(k){if(!done[k.i]){var d=Math.hypot(k.x-px,k.z-pz);if(d<bd){bd=d;best=k}}});
+ if(best){var dx=best.x-px,dz=best.z-pz,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
+  $("arr").style.transform="rotate("+Math.atan2(dx*rx+dz*rz,dx*fx+dz*fz)+"rad)";$("ot").textContent=S[best.i].h+" · "+Math.round(bd)+" m · done "+done.filter(Boolean).length+"/"+S.length}
+ var g=$("mm").getContext("2d");g.clearRect(0,0,110,110);g.save();g.beginPath();g.arc(55,55,55,0,6.3);g.clip();
+ g.translate(55,55);g.rotate(yaw);g.scale(.32,.32);g.translate(-px,-pz);g.drawImage(mini,-240,-240);
+ marks.forEach(function(k){if(!done[k.i]){g.fillStyle="#"+("000000"+S[k.i].c.toString(16)).slice(-6);g.beginPath();g.arc(k.x,k.z,9,0,6.3);g.fill()}});
+ g.restore();g.fillStyle="#fff";g.beginPath();g.moveTo(55,46);g.lineTo(61,62);g.lineTo(55,58);g.lineTo(49,62);g.closePath();g.fill();
+}
+function meters(){for(var k=0;k<3;k++){m[k]=Math.max(0,Math.min(100,m[k]));$("v"+k).textContent=m[k]}}
+function begin(){
+ if(typeof THREE==="undefined"){alert("The 3D engine could not load. Check your connection and try again.");return}
+ if(!ren)init();
+ m=[50,50,50];counts={};ROLES.forEach(function(r){counts[r]=0});done=S.map(function(){return false});
+ marks.forEach(function(k){k.beam.visible=k.ring.visible=k.sp.visible=true});
+ px=32;pz=6;yaw=Math.PI/2;pitch=0;dayT=0;open=false;running=true;
+ $("title").classList.add("hide");$("end").classList.add("hide");$("hud").classList.remove("hide");meters();
+ if(!touch)$("gl").requestPointerLock&&$("gl").requestPointerLock();
+}
+function enter(k){
+ open=true;if(document.exitPointerLock)document.exitPointerLock();
+ var s=S[k.i],sh=$("sheet");sh.innerHTML='<p class="mute">'+s.n+'</p><h2>'+s.h+'</h2><p>'+s.s+'</p>';
+ s.o.forEach(function(o){var b=document.createElement("button");b.className="opt";b.textContent=o[0];b.onclick=function(){pick(k,o)};sh.appendChild(b)});
+ $("ov").style.display="flex";
+}
+function sgn(n){return n>0?"+"+n:""+n}
+function pick(k,o){
+ counts[o[1]]++;for(var j=0;j<3;j++)m[j]+=o[3][j];done[k.i]=true;k.beam.visible=k.ring.visible=k.sp.visible=false;meters();
+ var last=done.every(Boolean),sh=$("sheet");
+ sh.innerHTML='<p><span class="tag '+o[2]+'">'+o[2]+'</span><b>Hat: '+o[1]+'</b></p><p class="fb">'+o[4]+'</p><p class="mute">Morale '+sgn(o[3][0])+" · Results "+sgn(o[3][1])+" · Trust "+sgn(o[3][2])+'</p>';
+ var b=document.createElement("button");b.className="btn";b.textContent=last?"See how your day went":"Back to the city";
+ b.onclick=function(){$("ov").style.display="none";if(last)finish();else{open=false;px+=0;pz+=3.6;if(!touch)$("gl").requestPointerLock&&$("gl").requestPointerLock()}};
+ sh.appendChild(b);b.focus();
+}
+function finish(){
+ running=false;open=false;if(document.exitPointerLock)document.exitPointerLock();$("hud").classList.add("hide");$("end").classList.remove("hide");
+ var g={Interpersonal:0,Informational:0,Decisional:0};ROLES.forEach(function(r){g[GR[r]]+=counts[r]});
+ var avg=Math.round((m[0]+m[1]+m[2])/3);
+ $("verdict").textContent="Morale "+m[0]+", Results "+m[1]+", Trust "+m[2]+". "+(avg>=70?"A strong day. Your team is in good shape.":avg>=55?"A decent day with room to grow.":"A rough day. Your choices leaned too hard in one direction.");
+ var c=$("tri").getContext("2d");c.clearRect(0,0,300,230);
+ var pts=[[150,30],[260,200],[40,200]],ks=["Interpersonal","Informational","Decisional"];
+ c.strokeStyle="#26394a";c.lineWidth=1;c.beginPath();c.moveTo(150,115);pts.forEach(function(p){c.lineTo(p[0],p[1]);c.moveTo(150,115)});c.stroke();
+ c.beginPath();pts.forEach(function(p,i){i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])});c.closePath();c.stroke();
+ var mx=Math.max(3,g.Interpersonal,g.Informational,g.Decisional);
+ c.beginPath();ks.forEach(function(k,i){var f=g[k]/mx,p=pts[i],x=150+(p[0]-150)*f,y=115+(p[1]-115)*f;i?c.lineTo(x,y):c.moveTo(x,y)});c.closePath();
+ c.fillStyle="rgba(255,210,122,.3)";c.fill();c.strokeStyle="#ffd27a";c.lineWidth=2;c.stroke();
+ c.font="13px Trebuchet MS,sans-serif";c.textAlign="center";
+ ks.forEach(function(k,i){c.fillStyle=GC[k];c.fillText(k+" "+g[k],pts[i][0],i?pts[i][1]+18:pts[i][1]-10)});
+ var h="",mxr=Math.max.apply(null,ROLES.map(function(r){return counts[r]}).concat([1]));
+ ROLES.forEach(function(r){h+='<div class="row"><span class="l">'+r+'</span><span class="t"><i style="width:'+counts[r]/mxr*100+'%;background:'+GC[GR[r]]+'"></i></span><span>'+counts[r]+'</span></div>'});
+ $("chart").innerHTML=h;
+ var low=ks.slice().sort(function(a,b){return g[a]-g[b]})[0];
+ $("lesson").textContent="Mintzberg’s finding is that effective managers move between all three groups as the moment demands. Your least-used group was "+low.toLowerCase()+". Play again and see how a different set of hats changes your results.";
+}
+$("begin").onclick=begin;$("again").onclick=begin;$("endb").onclick=function(){if(running&&!open)finish()};
+// controls
+addEventListener("keydown",function(e){var k=e.key.toLowerCase();keys[k]=1;if(e.key.indexOf("Arrow")==0&&running)e.preventDefault()});
+addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=0});
+document.addEventListener("mousemove",function(e){if(document.pointerLockElement===$("gl")&&!open){yaw-=e.movementX*.0022;pitch=Math.max(-1.3,Math.min(1.3,pitch-e.movementY*.0022))}});
+$("gl").addEventListener("click",function(){if(!touch&&running&&!open&&$("gl").requestPointerLock)$("gl").requestPointerLock()});
+var lid=null,lx=0,ly=0,sid=null,stk=$("stick"),kn=$("knob");
+$("gl").addEventListener("touchstart",function(e){if(lid===null){var t=e.changedTouches[0];lid=t.identifier;lx=t.clientX;ly=t.clientY}},{passive:true});
+$("gl").addEventListener("touchmove",function(e){e.preventDefault();if(open)return;for(var i=0;i<e.changedTouches.length;i++){var t=e.changedTouches[i];if(t.identifier===lid){yaw-=(t.clientX-lx)*.005;pitch=Math.max(-1.3,Math.min(1.3,pitch-(t.clientY-ly)*.005));lx=t.clientX;ly=t.clientY}}},{passive:false});
+$("gl").addEventListener("touchend",function(e){for(var i=0;i<e.changedTouches.length;i++)if(e.changedTouches[i].identifier===lid)lid=null},{passive:true});
+function sm(t){var r=stk.getBoundingClientRect(),dx=t.clientX-(r.left+r.width/2),dy=t.clientY-(r.top+r.height/2),l=Math.hypot(dx,dy),k=Math.min(1,l/(r.width/2));
+ jx=l?dx/l*k:0;jy=l?dy/l*k:0;kn.style.transform="translate("+jx*35+"px,"+jy*35+"px)"}
+stk.addEventListener("touchstart",function(e){e.preventDefault();sid=e.changedTouches[0].identifier;sm(e.changedTouches[0])},{passive:false});
+stk.addEventListener("touchmove",function(e){e.preventDefault();for(var i=0;i<e.changedTouches.length;i++)if(e.changedTouches[i].identifier===sid)sm(e.changedTouches[i])},{passive:false});
+function se(e){for(var i=0;i<e.changedTouches.length;i++)if(e.changedTouches[i].identifier===sid){sid=null;jx=jy=0;kn.style.transform="none"}}
+stk.addEventListener("touchend",se);stk.addEventListener("touchcancel",se);
+// city view behind title
+window.addEventListener("load",function(){if(typeof THREE!=="undefined"&&!ren){try{init()}catch(e){}}});
+</script>
+</body>
+</html>
